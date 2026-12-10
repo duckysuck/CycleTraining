@@ -10,7 +10,7 @@ services:
     container_name: cycletraining
     restart: unless-stopped
     volumes:
-      - ../index.html:/usr/share/nginx/html/index.html:ro
+      - ../site:/usr/share/nginx/html:ro
     networks: [traefik]
     labels:
       - traefik.enable=true

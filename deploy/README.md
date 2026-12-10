@@ -7,5 +7,5 @@ cp .env.example .env   # set the four values to match Traefik
 docker compose up -d
 ```
 
-Update later: `git pull` in the repo folder. The page is mounted read-only, so no restart is needed.
+Update later: `git pull` in the repo folder. The site folder is mounted read-only, so no restart is needed.
 Remove: `docker compose down` in `deploy/`.
