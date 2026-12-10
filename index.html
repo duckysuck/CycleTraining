@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16181b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Loop Trainer</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/*
+VOICE: a coach's ride card, short and direct.
+IDEA: the laminated route card taped to a stem: profile, climbs, what gear, how hard.
+PICTURE: the live map with the loop coloured by gradient, then the elevation profile.
+COLOUR and TYPE: asphalt black, white, jersey red accent; gradient ramp grey to amber to red. Barlow Condensed + Barlow.
+LAYOUT: one column on a phone: map, controls, ride card. Two columns above 900px.
+*/
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--ink:light-dark(#16181b,#eef0f2);--mute:light-dark(#5d636b,#a3a9b1);--line:light-dark(#e3e5e8,#2a2e33);--card:light-dark(#f5f6f7,#1b1e21);--red:#e4002b;--asph:#16181b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+header{background:var(--asph);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:baseline;gap:12px}
+header h1{font-size:30px;letter-spacing:.5px}header h1 b{color:var(--red)}
+header span{color:#a3a9b1;font-size:14px}@media(max-width:480px){header span{display:none}}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);height:calc(100vh - 58px)}.wrap>section{overflow:auto}#map{height:100%!important}}
+#map{height:52vh;min-height:300px;background:var(--card)}
+.panel{padding:16px max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+label{font-weight:600;font-size:14px;display:block;margin-bottom:4px}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button{cursor:pointer;font-weight:600}
+.go{background:var(--red);border-color:var(--red);color:#fff;font-family:"Barlow Condensed";font-size:22px;letter-spacing:.5px;flex:1;min-height:52px}
+.go:disabled{opacity:.6}
+.chip{padding:6px 14px}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.grid2 input,.grid2 select{width:100%}
+#q{flex:1}
+.start{font-size:14px;color:var(--mute)}
+details{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+summary{font-weight:600;cursor:pointer;min-height:28px}
+.guess{font-size:12px;font-weight:600;background:#ffd84d;color:#16181b;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+#status{min-height:24px;font-size:15px;color:var(--mute);margin:4px 0 12px}
+#status.err{color:var(--red);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;margin:8px 0 14px}
+.stats div{background:var(--card);padding:10px}.stats b{display:block;font:700 clamp(22px,6vw,30px)/1 "Barlow Condensed";white-space:nowrap}.stats small{color:var(--mute);font-size:13px}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fig{position:relative;height:170px;margin-bottom:6px;touch-action:pan-y}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--mute);margin-bottom:14px}.legend i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.climb{border-left:6px solid var(--c,#999);background:var(--card);border-radius:0 12px 12px 0;padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.climb h3{font-size:22px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.climb h3 span{color:var(--mute);font-size:18px;white-space:nowrap}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}.kv b{display:block;font:700 20px/1.1 "Barlow Condensed";white-space:nowrap}.kv small{font-size:12px;color:var(--mute)}
+.climb ul,.plan ul{margin:6px 0 0;padding-left:18px}.climb li,.plan li{margin-bottom:4px}
+.plan{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.plan h3{font-size:22px;margin-bottom:4px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}.acts>*{flex:1}
+a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;padding:8px 12px}
+.sugg{list-style:none;margin:-6px 0 12px;padding:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}.sugg li{padding:10px 12px;border-top:1px solid var(--line);cursor:pointer;font-size:15px}.sugg li:first-child{border-top:0}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<header><h1>LOOP<b>/</b>TRAINER</h1><span>Pick a start, set a distance, ride the card.</span></header>
+<div class="wrap">
+<div id="map" role="application" aria-label="Map. Tap to set the start point."></div>
+<section class="panel">
+  <form id="f" autocomplete="off">
+    <label for="q">Start point</label>
+    <div class="row"><input id="q" placeholder="Search a place, or tap the map" enterkeyhint="search"><button type="button" id="loc" aria-label="Use my location">Locate me</button></div>
+    <ul class="sugg" id="sugg" hidden></ul>
+    <p class="start" id="startTxt">No start set yet. Tap the map, search, or use your location.</p>
+
+    <label>Distance</label>
+    <div class="row" id="chips">
+      <button type="button" class="chip" data-km="20">20</button><button type="button" class="chip" data-km="40">40</button><button type="button" class="chip" data-km="60">60</button><button type="button" class="chip" data-km="80">80</button><button type="button" class="chip" data-km="100">100</button>
+      <input id="km" type="number" inputmode="decimal" min="5" max="250" step="1" value="40" style="width:90px" aria-label="Distance in km"> km
+    </div>
+
+    <div class="grid2">
+      <div><label for="dir">Head out towards</label><select id="dir"><option value="any">Surprise me</option><option value="0">North</option><option value="45">North-east</option><option value="90">East</option><option value="135">South-east</option><option value="180">South</option><option value="225">South-west</option><option value="270">West</option><option value="315">North-west</option></select></div>
+      <div><label for="hills">Hills</label><select id="hills"><option value="any">Whatever comes</option><option value="flat">Keep it flat</option><option value="hilly">Find hills</option></select></div>
+      <div><label for="sess">Session</label><select id="sess"><option value="endurance">Endurance (steady)</option><option value="tempo">Tempo</option><option value="hills">Hill efforts</option></select></div>
+      <div><label for="prof">Roads</label><select id="prof"><option value="fastbike">Road bike, tarmac</option><option value="safety">Quiet lanes</option><option value="trekking">Hybrid / light gravel</option></select></div>
+    </div>
+
+    <details id="rider">
+      <summary>Rider and bike <span class="guess">my guesses, edit me</span></summary>
+      <div class="grid2" style="margin-top:10px">
+        <div><label for="wt">Your weight (kg)</label><input id="wt" type="number" inputmode="decimal" value="80"></div>
+        <div><label for="bw">Bike weight (kg)</label><input id="bw" type="number" inputmode="decimal" value="9"></div>
+        <div><label for="ftp">FTP (watts)</label><input id="ftp" type="number" inputmode="numeric" placeholder="Not known"></div>
+        <div><label for="cad">Cadence you like</label><input id="cad" type="number" inputmode="numeric" value="85"></div>
+        <div><label for="rings">Chainrings</label><select id="rings"><option>53/39</option><option>52/36</option><option selected>50/34</option><option>48/31</option><option>40</option><option>42</option></select></div>
+        <div><label for="cass">Cassette</label><select id="cass"><option>11-28</option><option>11-30</option><option selected>11-32</option><option>11-34</option><option>10-44</option><option>10-52</option></select></div>
+        <div><label for="tyre">Tyres</label><select id="tyre"><option value="2.096">700 x 25</option><option value="2.136" selected>700 x 28</option><option value="2.155">700 x 32</option><option value="2.200">700 x 40</option></select></div>
+      </div>
+      <p class="note">Without an FTP the card assumes 2.5 W per kg, a typical fit club rider. Add yours for better power targets.</p>
+    </details>
+
+    <div class="row"><button class="go" id="go" type="submit">Make my loop</button></div>
+    <p id="status" role="status"></p>
+  </form>
+  <div id="out"></div>
+</section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script id="core">
+// ---------- pure helpers (no DOM) ----------
+const R=6371000, rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+function hav(a,b){const dLa=rad(b[0]-a[0]),dLo=rad(b[1]-a[1]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function dest(p,brg,d){const b=rad(brg),la=rad(p[0]),lo=rad(p[1]),dr=d/R;const la2=Math.asin(Math.sin(la)*Math.cos(dr)+Math.cos(la)*Math.sin(dr)*Math.cos(b));const lo2=lo+Math.atan2(Math.sin(b)*Math.sin(dr)*Math.cos(la),Math.cos(dr)-Math.sin(la)*Math.sin(la2));return [deg(la2),deg(lo2)]}
+// Loop waypoints: start sits on a circle; the centre lies in the chosen direction.
+function loopPoints(start,brg,radius,n=4,cw=true){const c=dest(start,brg,radius);const a0=(brg+180)%360;const pts=[];for(let k=1;k<n;k++)pts.push(dest(c,a0+(cw?1:-1)*k*360/n,radius));return pts}
+// Resample [lat,lon,ele] track to fixed step, with cumulative distance
+function resample(track,step=50){const d=[0];for(let i=1;i<track.length;i++)d.push(d[i-1]+hav(track[i-1],track[i]));const tot=d[d.length-1];const out=[];let j=0;for(let s=0;s<=tot;s+=step){while(j<d.length-2&&d[j+1]<s)j++;const f=d[j+1]>d[j]?(s-d[j])/(d[j+1]-d[j]):0;const A=track[j],B=track[j+1]||A;out.push({d:s,lat:A[0]+(B[0]-A[0])*f,lon:A[1]+(B[1]-A[1])*f,e:A[2]+(B[2]-A[2])*f})}return{pts:out,total:tot}}
+function smooth(arr,w=2){return arr.map((_,i)=>{let s=0,c=0;for(let k=-w;k<=w;k++){const v=arr[i+k];if(v!=null){s+=v;c++}}return s/c})}
+// Climb finder on elevations at fixed step (m)
+function findClimbs(e,step){const n=e.length,cl=[];let i=0;while(i<n-1){let s=i,top=i,j;for(j=i+1;j<n;j++){if(e[j]>e[top])top=j;if(e[top]-e[j]>10||(j-top)*step>600)break}
+  let lo=s;for(let k=s;k<=top;k++)if(e[k]<e[lo])lo=k;s=lo;while(s<top&&e[s+1]-e[s]<0.01*step)s++;
+  const gain=e[top]-e[s],len=(top-s)*step;
+  if(gain>=20&&len>=300&&gain/len>=0.025){let mx=0;const w=Math.max(1,Math.round(200/step));for(let k=s;k+w<=top;k++)mx=Math.max(mx,(e[k+w]-e[k])/(w*step));if(top-s<w)mx=gain/len;cl.push({s,t:top,gain,len,avg:gain/len,max:Math.max(mx,gain/len)});i=top+1}else i++}
+  return cl}
+function findDescents(e,step){const inv=e.map(v=>-v);return findClimbs(inv,step).filter(c=>c.gain>=40)}
+// Physics: speed (m/s) for power on grade
+function speedFor(P,grade,mass,CdA=0.32,Crr=0.005){const th=Math.atan(grade),g=9.81,rho=1.225;const f=v=>v*mass*g*(Crr*Math.cos(th)+Math.sin(th))+0.5*CdA*rho*v**3-P*0.975;let lo=0.3,hi=25;if(f(hi)<0)return hi;for(let k=0;k<60;k++){const m=(lo+hi)/2;f(m)>0?hi=m:lo=m}return(lo+hi)/2}
+const CASS={"11-28":[11,12,13,14,15,17,19,21,23,25,28],"11-30":[11,12,13,14,15,17,19,21,24,27,30],"11-32":[11,12,13,14,16,18,20,22,25,28,32],"11-34":[11,13,15,17,19,21,23,25,27,30,34],"10-44":[10,12,14,16,18,21,24,28,32,38,44],"10-52":[10,12,14,16,18,21,24,28,32,36,42,52]};
+function pickGear(v,rings,cogs,wheel,target,grade){const opts=[];rings.forEach((r,ri)=>cogs.forEach((c,ci)=>{if(rings.length>1){if(ri===0&&ci>=cogs.length-2)return;if(ri===rings.length-1&&ci<=1)return}const rpm=v/(wheel*r/c)*60;opts.push({r,c,rpm})}));
+  let pool=opts;if(rings.length>1&&grade>=0.03)pool=opts.filter(o=>o.r===rings[rings.length-1]);if(rings.length>1&&grade<0.01)pool=opts.filter(o=>o.r===rings[0]).concat(opts.filter(o=>o.r!==rings[0]&&o.rpm>target+5));
+  pool.sort((a,b)=>Math.abs(a.rpm-target)-Math.abs(b.rpm-target));const best=pool[0];const easiest=opts.reduce((a,b)=>a.rpm>b.rpm?a:b);return{...best,easiest,spunOut:best.rpm<target-12}}
+const ZONES=[[0,.55,"Z1 easy"],[.55,.75,"Z2 endurance"],[.75,.9,"Z3 tempo"],[.9,1.05,"Z4 threshold"],[1.05,9,"Z5 VO2"]];
+const zoneOf=f=>ZONES.find(z=>f>=z[0]&&f<z[1])[2];
+function climbTarget(sess,c,ftp){const dur=c.len/1000;let f;if(sess==="endurance")f=c.avg>0.07?.82:.75;else if(sess==="tempo")f=.86;else f=c.len<1500?1.08:.97;if(sess==="hills"&&c.gain<30)f=1.15;return Math.round(f*ftp)}
+function flatTarget(sess,ftp){return Math.round((sess==="tempo"?.8:.68)*ftp)}
+function grColor(g){return g<-0.02?"#5b8fd1":g<0.03?"#7a8088":g<0.06?"#f2a900":g<0.09?"#f26b1d":"#e4002b"}
+if(typeof module!=="undefined")module.exports={hav,dest,loopPoints,resample,smooth,findClimbs,findDescents,speedFor,CASS,pickGear,zoneOf,climbTarget,flatTarget};
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem("lt_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("lt_"+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FIELDS=["km","dir","hills","sess","prof","wt","bw","ftp","cad","rings","cass","tyre"];
+FIELDS.forEach(k=>{const v=store.get(k,null);if(v!=null&&v!=="")$(k).value=v;$(k).addEventListener("change",()=>{store.set(k,$(k).value);syncChips()})});
+function syncChips(){document.querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.km===String($("km").value))))}
+document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{$("km").value=b.dataset.km;store.set("km",b.dataset.km);syncChips()});syncChips();
+
+const status=(t,err)=>{$("status").textContent=t;$("status").className=err?"err":""};
+if(!window.L){status("The map library did not load. Check your connection and reload.",true)}
+const map=L.map("map",{zoomControl:true}).setView(store.get("start",[51.5,-0.12]),store.get("start",null)?12:6);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+let start=null,startMk=null,routeLayer=L.layerGroup().addTo(map),cursor=null,last=null;
+function setStart(ll,label){start=[+ll[0],+ll[1]];store.set("start",start);if(startMk)startMk.setLatLng(start);else startMk=L.circleMarker(start,{radius:10,color:"#fff",weight:3,fillColor:"#e4002b",fillOpacity:1}).addTo(map);$("startTxt").textContent=(label?label+" · ":"")+start[0].toFixed(5)+", "+start[1].toFixed(5)}
+const saved=store.get("start",null);if(saved)setStart(saved,"Last start");
+map.on("click",e=>setStart([e.latlng.lat,e.latlng.lng],"Picked on map"));
+$("loc").onclick=()=>{if(!navigator.geolocation)return status("This browser cannot share location.",true);status("Finding you…");navigator.geolocation.getCurrentPosition(p=>{setStart([p.coords.latitude,p.coords.longitude],"Your location");map.setView(start,13);status("")},()=>status("Location was refused or unavailable. Tap the map instead.",true),{enableHighAccuracy:true,timeout:10000})};
+let qt;$("q").addEventListener("input",()=>{clearTimeout(qt);const q=$("q").value.trim();if(q.length<3){$("sugg").hidden=true;return}qt=setTimeout(()=>search(q),500)});
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();search($("q").value.trim())}});
+async function search(q){try{const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&q="+encodeURIComponent(q));const js=await r.json();const ul=$("sugg");ul.innerHTML=js.map((x,i)=>`<li data-i="${i}">${esc(x.display_name)}</li>`).join("")||"<li>No match</li>";ul.hidden=false;ul.querySelectorAll("li[data-i]").forEach(li=>li.onclick=()=>{const x=js[+li.dataset.i];setStart([+x.lat,+x.lon],x.display_name.split(",")[0]);map.setView(start,13);ul.hidden=true;$("q").value=""})}catch(e){status("Place search failed. Tap the map instead.",true)}}
+
+// ---------- routing ----------
+async function brouter(pts,profile){const ll=pts.map(p=>p[1].toFixed(6)+","+p[0].toFixed(6)).join("|");const r=await fetch(`https://brouter.de/brouter?lonlats=${ll}&profile=${profile}&alternativeidx=0&format=geojson`);if(!r.ok)throw new Error("BRouter "+r.status+": "+(await r.text()).slice(0,120));const js=await r.json();const f=js.features[0];return{track:f.geometry.coordinates.map(c=>[c[1],c[0],c[2]??0]),len:+f.properties["track-length"],src:"BRouter"}}
+async function osrm(pts){const ll=pts.map(p=>p[1].toFixed(6)+","+p[0].toFixed(6)).join(";");const r=await fetch(`https://routing.openstreetmap.de/routed-bike/route/v1/bike/${ll}?overview=full&geometries=geojson`);const js=await r.json();if(js.code!=="Ok")throw new Error("OSRM "+js.code);const c=js.routes[0].geometry.coordinates;const step=Math.max(1,Math.ceil(c.length/300));const samp=c.filter((_,i)=>i%step===0||i===c.length-1);const ele=[];for(let i=0;i<samp.length;i+=100){const b=samp.slice(i,i+100);const er=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${b.map(x=>x[1].toFixed(5)).join(",")}&longitude=${b.map(x=>x[0].toFixed(5)).join(",")}`);ele.push(...(await er.json()).elevation)}return{track:samp.map((x,i)=>[x[1],x[0],ele[i]??0]),len:js.routes[0].distance,src:"OSRM + Open-Meteo"}}
+async function route(pts,profile){try{return await brouter(pts,profile)}catch(e){console.warn(e);return await osrm(pts)}}
+async function makeLoop(brg,km,profile,cw){const target=km*1000;let radius=target/(2*Math.PI*1.3),best=null;for(let t=0;t<3;t++){const wp=loopPoints(start,brg,radius,4,cw);const r=await route([start,...wp,start],profile);r.brg=brg;r.err=Math.abs(r.len-target)/target;if(!best||r.err<best.err)best=r;if(r.err<0.07)break;radius*=Math.min(1.8,Math.max(0.5,target/r.len));status(`Adjusting loop size (try ${t+2} of 3)…`)}return best}
+
+$("f").addEventListener("submit",async e=>{e.preventDefault();if(!start)return status("Set a start point first: tap the map.",true);const km=+$("km").value;if(!(km>=5&&km<=250))return status("Pick a distance between 5 and 250 km.",true);
+  $("go").disabled=true;status("Building your loop…");
+  try{const dirSel=$("dir").value,hills=$("hills").value,profile=$("prof").value;const base=dirSel==="any"?Math.random()*360:+dirSel;
+    const tries=hills==="any"?[base]:[base,base+(dirSel==="any"?120:-35),base+(dirSel==="any"?240:35)];const cands=[];
+    for(const [i,b] of tries.entries()){status(`Building loop ${i+1} of ${tries.length}…`);try{cands.push(await makeLoop((b+360)%360,km,profile,Math.random()<.5))}catch(err){console.warn(err)}}
+    if(!cands.length)throw new Error("No route came back. The free routing servers may be busy; try again in a minute.");
+    cands.forEach(c=>{const rs=resample(c.track,100);const e=smooth(rs.pts.map(p=>p.e),2);let up=0;for(let i=1;i<e.length;i++)up+=Math.max(0,e[i]-e[i-1]);c.up=up;c.upkm=up/(c.len/1000)});
+    cands.sort((a,b)=>hills==="flat"?a.upkm-b.upkm:hills==="hilly"?b.upkm-a.upkm:a.err-b.err);
+    last=cands[0];render(last);status(`Loop ready (${last.src}). ${Math.abs(last.len/1000-km)>km*0.07?"Roads near you made it hard to hit the exact distance.":""}`)}
+  catch(err){status(err.message||String(err),true)}finally{$("go").disabled=false}});
+
+// ---------- ride card ----------
+function cfg(){const wt=+$("wt").value||80,bw=+$("bw").value||9;const ftp=+$("ftp").value||Math.round(2.5*wt);return{wt,mass:wt+bw+1.5,ftp,ftpGuess:!+$("ftp").value,cad:+$("cad").value||85,rings:$("rings").value.split("/").map(Number).sort((a,b)=>b-a),cogs:CASS[$("cass").value],wheel:+$("tyre").value,sess:$("sess").value}}
+const fmtT=s=>{s=Math.round(s/60);return s>=60?Math.floor(s/60)+"h "+String(s%60).padStart(2,"0"):s+" min"};
+function render(r){const C=cfg();const STEP=50;const rs=resample(r.track,STEP);const P=rs.pts;const e=smooth(P.map(p=>p.e),3);
+  const climbs=findClimbs(e,STEP),desc=findDescents(e,STEP);
+  // ride time
+  const pFlat=flatTarget(C.sess,C.ftp);let time=0,kj=0;const inClimb=new Array(P.length).fill(null);climbs.forEach((c,ci)=>{for(let k=c.s;k<c.t;k++)inClimb[k]=ci});
+  for(let k=0;k<P.length-1;k++){const g=(e[k+1]-e[k])/STEP;const pw=inClimb[k]!=null?climbTarget(C.sess,climbs[inClimb[k]],C.ftp):g<-0.02?C.ftp*.35:pFlat;const v=Math.min(speedFor(pw,g,C.mass),g<-0.02?15:14);time+=STEP/v;kj+=pw*STEP/v/1000}
+  let up=0;for(let i=1;i<e.length;i++)up+=Math.max(0,e[i]-e[i-1]);
+  // map
+  routeLayer.clearLayers();for(let k=0;k<P.length-1;k+=2){const k2=Math.min(k+2,P.length-1);const g=(e[k2]-e[k])/((k2-k)*STEP);L.polyline([[P[k].lat,P[k].lon],[P[k2].lat,P[k2].lon]],{color:grColor(g),weight:6,opacity:.95}).addTo(routeLayer)}
+  climbs.forEach((c,i)=>L.marker([P[c.s].lat,P[c.s].lon],{icon:L.divIcon({className:"",html:`<div style="background:#16181b;color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font:700 14px Barlow">${i+1}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(routeLayer));
+  L.polyline(P.slice(0,12).map(p=>[p.lat,p.lon]),{color:"#fff",weight:2,dashArray:"4 6"}).addTo(routeLayer);
+  map.fitBounds(L.latLngBounds(P.map(p=>[p.lat,p.lon])),{padding:[20,20]});
+  // climb cards
+  const cards=climbs.map((c,i)=>{const pw=climbTarget(C.sess,c,C.ftp);const v=speedFor(pw,c.avg,C.mass);const steepV=speedFor(pw,c.max,C.mass);const g=pickGear(v,C.rings,C.cogs,C.wheel,C.cad-5,c.avg);const gs=pickGear(steepV,C.rings,C.cogs,C.wheel,C.cad-10,c.max);const mins=c.len/v/60;
+    const kind=c.avg>=0.07?"Steep":c.len<1000?"Short kicker":c.len>=3000?"Long drag":"Steady climb";const col=grColor(c.avg);const tips=[];
+    if(C.rings.length>1&&c.avg>=0.03)tips.push(`Drop to the ${C.rings[C.rings.length-1]} ring just before km ${(P[c.s].d/1000).toFixed(1)}, while the pedals are still light.`);
+    tips.push(`Settle in ${g.r}×${g.c} at about ${Math.round(g.rpm)} rpm.`);
+    if(c.max-c.avg>0.025)tips.push(`It kicks to ${(c.max*100).toFixed(0)}%: be in ${gs.r}×${gs.c} for that (${Math.round(gs.rpm)} rpm).`);
+    if(gs.spunOut)tips.push(`Even your easiest gear (${gs.easiest.r}×${gs.easiest.c}) leaves you near ${Math.round(gs.easiest.rpm)} rpm at this power. Stand for the steep bit or let the power drift down.`);
+    if(C.sess==="hills")tips.push(c.len<1500?"Treat it as a hard effort: seated start, stand for the last 20 seconds.":"Ride it as a threshold interval. Recover on the way down.");
+    else if(mins>5)tips.push("Start 10% easier than feels right. Hold it steady and stay seated.");else tips.push("Short one: keep the cadence up and don't spike the first 30 seconds.");
+    return `<article class="climb" style="--c:${col}" data-i="${i}"><h3>${i+1}. ${kind} <span>km ${(P[c.s].d/1000).toFixed(1)} – ${(P[c.t].d/1000).toFixed(1)}</span></h3>
+     <div class="kv"><div><b>${(c.len/1000).toFixed(1)} km</b><small>${Math.round(c.gain)} m up</small></div><div><b>${(c.avg*100).toFixed(1)}%</b><small>max ${(c.max*100).toFixed(0)}%</small></div><div><b>${pw} W</b><small>${zoneOf(pw/C.ftp)} · ~${mins<1?"<1":Math.round(mins)} min</small></div></div>
+     <ul>${tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></article>`}).join("");
+  const gf=pickGear(speedFor(pFlat,0,C.mass),C.rings,C.cogs,C.wheel,C.cad,0);
+  const descTxt=desc.length?desc.map(d=>`km ${(P[d.s].d/1000).toFixed(1)} (${Math.round(d.gain)} m down, ${(d.avg*100).toFixed(0)}%)`).join(", "):"none worth noting";
+  $("out").innerHTML=`<h2 style="font-size:32px">Your ${Math.round(r.len/1000)} km loop</h2>
+   <div class="stats"><div><b>${(r.len/1000).toFixed(1)}</b><small>km</small></div><div><b>${Math.round(up)} m</b><small>climbing</small></div><div><b>${fmtT(time)}</b><small>riding time</small></div><div><b>${Math.round(kj)}</b><small>kJ ≈ kcal</small></div></div>
+   <div class="fig" id="elev"><svg></svg></div>
+   <div class="legend"><span><i style="background:#5b8fd1"></i>Down</span><span><i style="background:#7a8088"></i>Flat</span><span><i style="background:#f2a900"></i>3–6%</span><span><i style="background:#f26b1d"></i>6–9%</span><span><i style="background:#e4002b"></i>9%+</span></div>
+   <div class="acts"><button id="again" type="button">Try another loop</button><button id="gpx" type="button">Save GPX</button></div>
+   <div class="plan"><h3>The plan</h3><ul>
+    <li>Flats: about <b>${pFlat} W</b> (${zoneOf(pFlat/C.ftp)}), ${gf.r}×${gf.c} at ${Math.round(gf.rpm)} rpm, around ${(speedFor(pFlat,0,C.mass)*3.6).toFixed(0)} km/h.</li>
+    <li>${climbs.length?`${climbs.length} climb${climbs.length>1?"s":""} below, numbered on the map.`:"No real climbs. Good day for steady tempo or cadence drills."}</li>
+    <li>Descents: ${esc(descTxt)}. Shift back to the big ring at the bottom, before you need it.</li>
+    <li>Eat and drink: about ${Math.max(1,Math.round(time/3600*1.5))} bottles and ${Math.round(time/3600*60)} g of carbs an hour after the first hour.</li></ul>
+    ${C.ftpGuess?`<p class="note">Power targets use an assumed FTP of ${C.ftp} W. Add yours under Rider and bike.</p>`:""}</div>
+   ${cards}
+   <p class="note">Route: ${esc(r.src)}, map © OpenStreetMap contributors. Gradients come from terrain data, so short bridges and cuttings can read a little off.</p>`;
+  drawProfile(P,e,climbs);
+  $("again").onclick=()=>$("f").requestSubmit();$("gpx").onclick=()=>saveGpx(P,e);
+  document.querySelectorAll(".climb").forEach(a=>a.onclick=()=>{const c=climbs[+a.dataset.i];map.fitBounds(L.latLngBounds(P.slice(c.s,c.t+1).map(p=>[p.lat,p.lon])),{padding:[40,40]});$("map").scrollIntoView({behavior:"smooth"})});
+}
+let ro;
+function drawProfile(P,e,climbs){const box=$("elev"),s=box.querySelector("svg");const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(!W)return;const mn=Math.min(...e),mx=Math.max(...e),pad=Math.max(10,(mx-mn)*.1);const lo=mn-pad,hi=mx+pad,tot=P[P.length-1].d;const x=d=>d/tot*W,y=v=>H-22-(v-lo)/(hi-lo)*(H-32);
+    let segs="";for(let k=0;k<P.length-1;k+=2){const k2=Math.min(k+2,P.length-1);const g=(e[k2]-e[k])/(P[k2].d-P[k].d);segs+=`<path d="M${x(P[k].d)},${H-22}L${x(P[k].d)},${y(e[k])}L${x(P[k2].d)},${y(e[k2])}L${x(P[k2].d)},${H-22}Z" fill="${grColor(g)}" opacity=".85"/>`}
+    const line="M"+P.map((p,i)=>x(p.d).toFixed(1)+","+y(e[i]).toFixed(1)).join("L");const tick=W<520?20000:10000;let ticks="";for(let d=tick;d<tot;d+=tick)ticks+=`<text x="${x(d)}" y="${H-6}" font-size="12" text-anchor="middle" fill="currentColor" opacity=".6">${d/1000}</text>`;
+    const labs=climbs.map((c,i)=>`<text x="${x(P[c.t].d)}" y="${Math.max(14,y(e[c.t])-6)}" font-size="13" font-weight="700" text-anchor="middle" fill="currentColor">${i+1}</text>`).join("");
+    s.innerHTML=`${segs}<path d="${line}" fill="none" stroke="currentColor" stroke-width="1.5"/>${ticks}${labs}<text x="4" y="14" font-size="12" fill="currentColor" opacity=".6">${Math.round(mx)} m</text><text x="4" y="${H-26}" font-size="12" fill="currentColor" opacity=".6">${Math.round(mn)} m</text><line id="cur" y1="0" y2="${H-22}" stroke="currentColor" stroke-width="1" opacity="0"/>`;
+    const move=ev=>{const rect=s.getBoundingClientRect();const cx=(ev.touches?ev.touches[0].clientX:ev.clientX)-rect.left;const i=Math.max(0,Math.min(P.length-1,Math.round(cx/W*tot/(P[1].d))));const ln=s.querySelector("#cur");ln.setAttribute("x1",x(P[i].d));ln.setAttribute("x2",x(P[i].d));ln.setAttribute("opacity",".7");if(!cursor)cursor=L.circleMarker([P[i].lat,P[i].lon],{radius:7,color:"#16181b",fillColor:"#fff",fillOpacity:1,weight:3}).addTo(map);else cursor.setLatLng([P[i].lat,P[i].lon]);status(`km ${(P[i].d/1000).toFixed(1)} · ${Math.round(e[i])} m`)};
+    s.onpointermove=move;s.ontouchmove=move};
+  if(ro)ro.disconnect();ro=new ResizeObserver(draw);ro.observe(box)}
+function saveGpx(P,e){const g=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Loop Trainer" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Loop ${(P[P.length-1].d/1000).toFixed(0)} km</name><trkseg>${P.map((p,i)=>`<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${e[i].toFixed(1)}</ele></trkpt>`).join("")}</trkseg></trk></gpx>`;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([g],{type:"application/gpx+xml"}));a.download=`loop-${(P[P.length-1].d/1000).toFixed(0)}km.gpx`;document.body.appendChild(a);a.click();a.remove()}
+window.addEventListener("resize",()=>map.invalidateSize());
+}
+</script>
+</body>
+</html>
