@@ -1,0 +1,26 @@
+# Serves the static app behind an existing Traefik.
+# Before first run, check these four against your Traefik setup:
+#   TRAEFIK_NETWORK   the external Docker network Traefik watches
+#   ENTRYPOINT        Traefik's HTTPS entrypoint name (often websecure)
+#   CERTRESOLVER      the ACME resolver name in Traefik's config (often letsencrypt)
+#   APP_HOST          the domain, once DNS points at the VPS
+services:
+  cycletraining:
+    image: nginx:1.27-alpine
+    container_name: cycletraining
+    restart: unless-stopped
+    volumes:
+      - ../index.html:/usr/share/nginx/html/index.html:ro
+    networks: [traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.cycletraining.rule=Host(`${APP_HOST:-bike.tukems.cloud}`)
+      - traefik.http.routers.cycletraining.entrypoints=${ENTRYPOINT:-websecure}
+      - traefik.http.routers.cycletraining.tls.certresolver=${CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.cycletraining.loadbalancer.server.port=80
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}
